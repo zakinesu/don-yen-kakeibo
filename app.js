@@ -17,7 +17,9 @@
   };
 
   // ---------- data access ----------
-  const isDemo = () => store.mode === 'db' && store.ready && !store.data.assets.length && !store.data.txs.length;
+  const isDemo = () => (store.mode === 'db' || store.mode === 'local') && store.ready && !store.data.assets.length && !store.data.txs.length;
+  // Opened as a plain web page: no Claude runtime, so no image reading and no rate lookup.
+  const plainSite = () => !window.claude;
   const isLoading = () => store.mode === 'loading' || (store.mode === 'db' && !store.ready && !store.data.assets.length && !store.data.txs.length);
   const D = () => (isDemo() ? K.demoData() : store.data);
   const rate = () => Number(D().settings.rate) || K.DEFAULT_RATE;
@@ -68,9 +70,9 @@
     let h = '';
     if (store.error) h += '<div class="banner err"><p>保存先との接続が切れました。ページを開き直してください。</p></div>';
     if (store.mode === 'memory') {
-      h += `<div class="banner"><p><b>サンプル表示中</b>　${store.reason === 'local' ? 'プレビュー用の例です。ここでの変更は保存されません。' : '保存先につながらないため、例を表示しています。Claudeにサインインした状態で開き直してください。'}</p></div>`;
+      h += `<div class="banner"><p><b>サンプル表示中</b>　${store.reason === 'local' ? 'このブラウザでは保存が使えないため、例を表示しています。ここでの変更は保存されません。' : '保存先につながらないため、例を表示しています。Claudeにサインインした状態で開き直してください。'}</p></div>`;
     } else if (isDemo()) {
-      h += `<div class="banner"><p><b>サンプル表示中</b>　数字はすべて例です。最初の記録を入れると、あなたの家計簿に切り替わります。</p>${S.route === 'add' ? '' : '<a class="btn primary" href="#add">最初の記録を入れる</a>'}</div>`;
+      h += `<div class="banner"><p><b>サンプル表示中</b>　数字はすべて例です。最初の記録を入れると、あなたの家計簿に切り替わります。${store.mode === 'local' ? '記録はこのブラウザの中に保存されます。' : ''}</p>${S.route === 'add' ? '' : '<a class="btn primary" href="#add">最初の記録を入れる</a>'}</div>`;
     } else if (store.ready && !D().settings.rateAt) {
       h += `<div class="banner info"><p>為替レートは仮の値（¥1 = ₫${esc(rate())}）です。実際のレートに合わせてください。</p><a class="btn sm" href="#setup">レートを設定</a></div>`;
     }
@@ -233,15 +235,16 @@
       ? `<div class="thumbs">${S.files.map((f) => `<div class="thumb"><img src="${esc(f.url)}" alt="添付した画像"><button data-act="rm-file" data-id="${esc(f.id)}" aria-label="この画像を外す">×</button></div>`).join('')}</div>`
       : '';
     const n = S.pending.length;
+    const plain = plainSite();
     return `${banners()}<div class="monthbar"><h1 style="text-align:left;min-width:0">記録する</h1></div>
     <div class="stack">
       <div class="drop" id="drop" data-ctx="draft">
-        <label class="small muted" for="draft">ひとことメモ、貼り付けた文章、画像のどれでも</label>
+        <label class="small muted" for="draft">${plain ? 'ひとことメモを1行に1件ずつ（店や内容と金額）' : 'ひとことメモ、貼り付けた文章、画像のどれでも'}</label>
         <textarea id="draft" data-f="text" rows="3" placeholder="cafe 45k&#10;ランチ 12万ドン&#10;給料 4500万">${esc(S.draft)}</textarea>
         ${thumbs}
         <div class="row wrap">
-          <button class="btn" data-act="pick-files">画像を選ぶ</button>
-          <span class="small muted grow">レシート、残高の画面、給与明細、振込完了の画面。まとめて選べます。</span>
+          ${plain ? '<span class="small muted grow">このサイトでは画像の読み取りは使えません。メモで書くか、下の「支出」「収入」から入力してください。</span>'
+          : '<button class="btn" data-act="pick-files">画像を選ぶ</button><span class="small muted grow">レシート、残高の画面、給与明細、振込完了の画面。まとめて選べます。</span>'}
           <button class="btn primary" data-act="analyze" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>読み取り中 ${busy.i}/${busy.n}` : '仕分ける'}</button>
         </div>
       </div>
@@ -321,7 +324,7 @@
         <div class="card"><h2>${curChip('VND')} ドンで持っている額</h2><div class="v num">${esc(K.fmt(w.VND, 'VND'))}</div><div class="small muted num">≒ ${esc(K.fmt(K.conv(w.VND, 'VND', 'JPY', r), 'JPY'))}</div></div>
         <div class="card"><h2>${curChip('JPY')} 円で持っている額</h2><div class="v num">${esc(K.fmt(w.JPY, 'JPY'))}</div><div class="small muted num">≒ ${esc(K.fmt(K.conv(w.JPY, 'JPY', 'VND', r), 'VND'))}</div></div>
       </div>
-      <p class="small muted" style="margin:0">残高は自分で更新します。銀行アプリなどの残高画面を「記録する」に入れると、読み取った金額で更新できます。日々の収入と支出の記録では、ここの残高は変わりません。</p>
+      <p class="small muted" style="margin:0">残高は自分で更新します。${plainSite() ? '' : '銀行アプリなどの残高画面を「記録する」に入れると、読み取った金額で更新できます。'}日々の収入と支出の記録では、ここの残高は変わりません。</p>
       ${d.assets.length ? `<section class="card"><h2>合計の推移<span class="right num">今のレート ¥1 = ₫${esc(r)} で換算</span></h2>${C.spark(K.netWorthSeries(d.assets, months, b, r), b, true)}</section>` : ''}
       ${groups.map((g) => `<section class="card"><h2>${esc(g.t.name)}</h2>${g.list.map(row).join('')}</section>`).join('') || '<div class="card empty">まだ登録がありません。「資産を追加」から、財布の現金、預金、貯金などの残高を入れてください。</div>'}
     </div>`;
@@ -341,7 +344,7 @@
         <div class="small muted num">₫1,000,000 ≒ ${esc(K.fmt(1000000 / r, 'JPY'))}　／　¥10,000 ≒ ${esc(K.fmt(10000 * r, 'VND'))}</div>
         <div class="field"><label for="set-rate">1円あたりのドン</label>
           <div class="row"><input class="input num" id="set-rate" data-f="rate" inputmode="decimal" value="${esc(S.setup.rate != null ? S.setup.rate : r)}"><button class="btn" data-act="save-rate">保存</button></div></div>
-        <div class="row wrap"><button class="btn sm" data-act="fetch-rate" ${S.rateBusy ? 'disabled' : ''}>${S.rateBusy ? '<span class="spinner"></span>調べています' : 'いまのレートをAIに調べてもらう'}</button>
+        <div class="row wrap">${plainSite() ? '' : `<button class="btn sm" data-act="fetch-rate" ${S.rateBusy ? 'disabled' : ''}>${S.rateBusy ? '<span class="spinner"></span>調べています' : 'いまのレートをAIに調べてもらう'}</button>`}
           <span class="small muted">${st.rateAt ? esc(st.rateAt) + ' 時点' : 'まだ設定していません'}${st.rateSource && /^https:\/\//.test(st.rateSource) ? ` ・<a href="${esc(st.rateSource)}" target="_blank" rel="noopener">出典</a>` : ''}</span></div>
         <p class="small muted" style="margin:0">新しい記録にはこのレートが保存されます。過去の記録は、記録した日のレートのまま変わりません。</p>
       </section>
@@ -365,7 +368,9 @@
         <h2 style="margin:0">データ</h2>
         <dl class="kv"><dt>記録</dt><dd class="num">${d.txs.length}件</dd><dt>資産</dt><dd class="num">${d.assets.length}件</dd></dl>
         <div><button class="btn sm" data-act="csv">すべての記録をCSVで書き出す</button></div>
-        <p class="small muted" style="margin:0">記録はこのページ専用の保存領域に入り、ページの持ち主だけが読み書きできる設定です。銀行やカードとは連携しません。画像と文章の読み取りにはClaudeを使い、添付したレシート画像は記録と一緒に保存されます。</p>
+        <p class="small muted" style="margin:0">${store.mode === 'local'
+          ? '記録はこのブラウザの中（この端末）にだけ保存され、どこにも送信されません。別の端末や別のブラウザからは見えません。ブラウザの閲覧データを消すと記録も消えるので、ときどきCSVで書き出しておくと安心です。銀行やカードとは連携しません。'
+          : '記録はこのページ専用の保存領域に入り、ページの持ち主だけが読み書きできる設定です。銀行やカードとは連携しません。画像と文章の読み取りにはClaudeを使い、添付したレシート画像は記録と一緒に保存されます。'}</p>
       </section>
     </div>`;
   }
@@ -523,6 +528,7 @@
 
   // ----- capture -----
   async function addFiles(fileList) {
+    if (plainSite()) return toast('このサイトでは画像の読み取りは使えません。メモか手入力で記録してください。');
     const files = Array.from(fileList || []).filter((f) => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name));
     if (!files.length) return toast('画像ファイルを選んでください。PDFは画面を撮った画像にすると読み取れます。');
     for (const f of files.slice(0, 8)) {
