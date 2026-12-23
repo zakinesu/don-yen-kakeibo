@@ -15,7 +15,8 @@
 記録はそのブラウザの中（`localStorage`）にだけ保存されます。どこにも送信されず、別の端末やブラウザとは共有されません。
 ブラウザの閲覧データを消すと記録も消えるので、ときどき「CSVで書き出す」で控えを取ってください。
 
-画像（レシート・残高画面・給与明細）のAI読み取りと為替レートの自動取得は、Claudeのアーティファクトとして開いたときだけ動きます。
+写真（レシート・残高画面・給与明細）のAI読み取りと為替レートの自動取得には、自分のClaude APIキーが必要です。
+画面で入力したキーはそのブラウザの中にだけ保存され、AnthropicのAPIへの送信にだけ使われます。**キーをこのリポジトリに書き込まないでください。**
 
 ## ファイル
 
@@ -28,4 +29,15 @@
 | `store.js` | データの保存先とのやりとり |
 | `charts.js` | グラフ（SVG） |
 | `ai.js` | メモと画像の仕分け |
+| `direct.js` | 自分のAPIキーでの読み取り（公開サイト用） |
+| `icons.js` | アイコン（Google Material Symbols、Apache License 2.0） |
+| `motion.js` | 動きのライブラリ Motion（MITライセンス、無改変） |
+| `fx.js` | 画面の動きとグラフの吹き出し |
 | `app.js` | 画面と操作 |
+
+## デザインの基準
+
+- 文字サイズ・余白・コントラスト・フォーカス表示: [デジタル庁デザインシステム](https://design.digital.go.jp/dads/)
+- 画面の部品の組み立て: [UI PATTERNS（株式会社ENVY DESIGN）](https://envydesign.jp/patterns/) を参考に、独自に実装
+- アイコン: [Material Symbols](https://fonts.google.com/icons)
+- 動き: [Motion](https://motion.dev/)。[TANE-beのアニメーション集](https://tane-be.co.jp/animation/) を参考に、控えめに独自実装。端末の「視差効果を減らす」設定では止まります

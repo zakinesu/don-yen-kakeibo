@@ -11,9 +11,17 @@
     return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
   };
 
+  // Drawn at the width the card gets, so 14px text really is 14px.
+  const width = (full) => {
+    const vw = document.documentElement.clientWidth;
+    if (vw <= 860) return Math.max(260, vw - 66);
+    const inner = Math.min(1120, vw - 48);
+    return full ? inner - 50 : (inner - 24) / 2 - 50;
+  };
+
   // Income (outlined) and spending (solid) per month; click a month to open it.
   C.bars = (series, selected, base) => {
-    const W = 560, H = 210, L = 46, R = 8, T = 14, B = 26;
+    const W = width(), H = 240, L = 60, R = 4, T = 14, B = 30;
     const max = niceMax(Math.max(1, ...series.map((s) => Math.max(s.income, s.expense))));
     const iw = (W - L - R) / series.length;
     const y = (v) => T + (H - T - B) * (1 - v / max);
@@ -21,7 +29,7 @@
     [0, 0.5, 1].forEach((f) => {
       const yy = y(max * f);
       g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/>`;
-      g += `<text x="${L - 6}" y="${yy + 4}" text-anchor="end">${esc(K.short(max * f, base))}</text>`;
+      g += `<text x="${L - 6}" y="${yy + 5}" text-anchor="end">${esc(K.short(max * f, base))}</text>`;
     });
     series.forEach((s, i) => {
       const x0 = L + i * iw;
@@ -32,17 +40,18 @@
       g += `<rect class="inc" x="${cx - bw - 2}" y="${yi}" width="${bw}" height="${Math.max(0, H - B - yi)}" rx="2"/>`;
       g += `<rect class="exp" x="${cx + 2}" y="${ye}" width="${bw}" height="${Math.max(0, H - B - ye)}" rx="2"/>`;
       g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${Number(s.month.slice(5))}月</text>`;
-      g += `<rect class="hit" data-act="month" data-month="${esc(s.month)}" x="${x0}" y="0" width="${iw}" height="${H}"><title>${esc(
-        K.monthLabel(s.month) + '　収入 ' + K.fmt(s.income, base) + ' ／ 支出 ' + K.fmt(s.expense, base)
-      )}</title></rect>`;
+      g += `<rect class="hit" role="button" tabindex="0" data-act="month" data-month="${esc(s.month)}" data-tip="${esc(
+        K.monthLabel(s.month) + '\n収入 ' + K.fmt(s.income, base) + '\n支出 ' + K.fmt(s.expense, base) + '\n差額 ' + K.fmt(s.income - s.expense, base, { plus: true })
+      )}" aria-label="${esc(K.monthLabel(s.month) + 'を開く。収入 ' + K.fmt(s.income, base) + '、支出 ' + K.fmt(s.expense, base))}" x="${x0}" y="0" width="${iw}" height="${H}"/>`;
     });
-    return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="月ごとの収入と支出">${g}</svg></div>
-      <div class="legend"><span><i style="border:1.5px solid var(--ink)"></i>収入</span><span><i style="background:var(--ink)"></i>支出</span></div>`;
+    return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="月ごとの収入と支出">${g}</svg></div>
+      <div class="legend"><span><i class="inc"></i>収入</span><span><i class="exp"></i>支出</span></div>
+      <details class="asdata"><summary>数字で見る</summary><table class="num"><thead><tr><th>月</th><th>収入</th><th>支出</th><th>差額</th></tr></thead><tbody>${series.map((s) => `<tr><th>${Number(s.month.slice(5))}月</th><td>${esc(K.fmt(s.income, base))}</td><td>${esc(K.fmt(s.expense, base))}</td><td>${esc(K.fmt(s.income - s.expense, base))}</td></tr>`).join('')}</tbody></table></details>`;
   };
 
   // Net worth trend: area + line, with the latest point emphasised.
   C.spark = (points, base, tall) => {
-    const W = 560, H = tall ? 180 : 120, L = 8, R = 8, T = 18, B = 22;
+    const W = width(tall), H = tall ? 220 : 160, L = 8, R = 8, T = 18, B = 28;
     if (points.length < 2) return '<p class="muted small">推移は2か月分の記録がたまると表示されます。</p>';
     const vals = points.map((p) => p.value);
     let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -59,6 +68,8 @@
     g += `<circle class="dot" cx="${x(points.length - 1)}" cy="${y(last.value)}" r="4.5"/>`;
     g += `<text x="${x(0)}" y="${H - 6}">${Number(points[0].month.slice(5))}月 ${esc(K.short(points[0].value, base))}</text>`;
     g += `<text x="${x(points.length - 1)}" y="${H - 6}" text-anchor="end">${Number(last.month.slice(5))}月 ${esc(K.short(last.value, base))}</text>`;
+    const step = (W - L - R) / (points.length - 1);
+    points.forEach((p, i) => { g += `<rect class="hit" style="cursor:default" data-tip="${esc(K.monthLabel(p.month) + '\n' + K.fmt(p.value, base))}" x="${x(i) - step / 2}" y="0" width="${step}" height="${H - B}"/>`; });
     return `<div class="chart spark"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="純資産の推移">${g}</svg></div>`;
   };
 
@@ -87,10 +98,10 @@
     }
     if (!left.length || !right.length) return '<p class="empty">この月の収入と支出を記録すると、お金の流れがここに表示されます。</p>';
 
-    const W = 560, NW = 10, GAP = 6, MINH = 30;
+    const W = width(true), NW = 12, GAP = 8, MINH = 40;
     const total = left.reduce((a, n) => a + n.v, 0);
     const maxN = Math.max(left.length, right.length);
-    const H = Math.max(230, maxN * 38 + 20);
+    const H = Math.max(260, maxN * 50 + 10);
     const lay = (nodes) => {
       const avail = H - 8 - GAP * (nodes.length - 1);
       let hs = nodes.map((n) => Math.max(MINH, (n.v / total) * avail));
@@ -112,7 +123,7 @@
     };
     const node = (n, x) => {
       if (n.kind === 'def') return `<rect class="node def" x="${x}" y="${n.y}" width="${NW}" height="${n.h}" rx="2"/>`;
-      if (!n.parts || !n.v) return `<rect class="node" x="${x}" y="${n.y}" width="${NW}" height="${n.h}" rx="2"/>`;
+      if (!n.parts || !n.v) return `<rect class="node ${n.kind === 'save' || n.kind === 'keep' ? 'save' : ''}" x="${x}" y="${n.y}" width="${NW}" height="${n.h}" rx="2"/>`;
       const hv = (n.parts.VND / n.v) * n.h;
       return `<rect class="node VND" x="${x}" y="${n.y}" width="${NW}" height="${hv}"/><rect class="node JPY" x="${x}" y="${n.y + hv}" width="${NW}" height="${n.h - hv}"/>`;
     };
@@ -126,21 +137,21 @@
     ty = TY;
     right.forEach((n) => {
       const th = (n.v / total) * TH;
-      g += rib(TX + 3, ty, ty + th, W - NW, n.y, n.y + n.h, n.kind === 'save' ? 'save' : '');
+      g += rib(TX + 3, ty, ty + th, W - NW, n.y, n.y + n.h, n.kind === 'save' || n.kind === 'keep' ? 'save' : '');
       ty += th;
     });
     g += `<rect class="node" x="${TX - 3}" y="${TY}" width="6" height="${TH}" rx="2"/>`;
     left.forEach((n) => {
       g += node(n, 0);
       const cy = n.y + n.h / 2;
-      g += `<text class="n" x="${NW + 8}" y="${cy - 1}">${esc(n.name)}</text><text class="a" x="${NW + 8}" y="${cy + 13}">${esc(K.fmt(n.v, base))}</text>`;
+      g += `<text class="n" x="${NW + 8}" y="${cy - 2}">${esc(n.name)}</text><text class="a" x="${NW + 8}" y="${cy + 16}">${esc(K.fmt(n.v, base))}</text>`;
     });
     right.forEach((n) => {
       g += node(n, W - NW);
       const cy = n.y + n.h / 2;
-      g += `<text class="n" x="${W - NW - 8}" y="${cy - 1}" text-anchor="end">${esc(n.name)}</text><text class="a" x="${W - NW - 8}" y="${cy + 13}" text-anchor="end">${esc(K.fmt(n.v, base))}</text>`;
+      g += `<text class="n" x="${W - NW - 8}" y="${cy - 2}" text-anchor="end">${esc(n.name)}</text><text class="a" x="${W - NW - 8}" y="${cy + 16}" text-anchor="end">${esc(K.fmt(n.v, base))}</text>`;
     });
     return `<div class="chart flow"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="収入から支出と貯金への流れ">${g}</svg></div>
-      <div class="legend"><span><i style="background:var(--vnd)"></i>ドンで動いたお金</span><span><i style="background:var(--jpy)"></i>円で動いたお金</span></div>`;
+      <div class="legend"><span><i class="VND"></i>ドンで動いたお金</span><span><i class="JPY"></i>円で動いたお金</span></div>`;
   };
 })();
